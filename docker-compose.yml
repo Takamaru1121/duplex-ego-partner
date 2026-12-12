@@ -1,0 +1,8 @@
+services:
+  duplex-ego-partner:
+    build: .
+    container_name: duplex-ego-partner
+    network_mode: "host"
+    volumes:
+      - ../hybrid-voice-partner/partner_memory.json:/app/partner_memory.json
+    restart: unless-stopped
