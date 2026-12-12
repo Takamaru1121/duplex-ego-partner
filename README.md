@@ -51,11 +51,11 @@ docker compose up -d --build
 * **入出力・反射神経ノード（NVIDIA GeForce RTX 5060 Ti / VRAM 16GB）**：CUDA / Tensorコアを活かし、高精度な `Faster-Whisper large-v3`（GPU推論）と超軽量な割り込み・相槌判定モデル（`qwen3:1.7b`）、および音声合成パイプラインを専用処理し、リアルタイム性と認識精度を両立。
 * **メイン思考・自我ノード（AMD Radeon AI PRO R9700 / VRAM 32GB）**：大容量VRAMをメインLLM（`qwen3:14b` 〜 `32B`）が100%独占することで、全二重の低遅延テンポを維持したまま高い知性と表現力を並列出力。
 
-## 📄 技術論文・設計ドキュメント（自主卒業研究論文）
+## 📄 アーキテクチャ設計・技術検証レポート
 
-半二重版（[hybrid-voice-partner](https://github.com)）とのアーキテクチャ比較・キャパシティプランニング・実測データをまとめた技術論文を公開しています。
+半二重版（[hybrid-voice-partner](https://github.com)）とのアーキテクチャ比較・キャパシティプランニング・実測データをまとめた検証レポート（自主研究まとめ）を公開しています。
 
 * **タイトル**：コンシューマー向けGPU環境におけるハイブリッド型および全二重型音声対話AI基盤の設計とキャパシティプランニング
 * **主な内容**：動的ルーティングとクラウドDR（システム1）、WebSocket即応バージインと自律的自我エンジン（システム2）、単一GPU実測比較と次期マルチGPU拡張構想
 
-👉 **[論文PDFを読む（全5ページ）](./docs/2026_autonomous_graduation_thesis.pdf)**
+👉 **[技術検証レポートPDFを読む（全5ページ）](./docs/2026_autonomous_graduation_thesis.pdf)**
