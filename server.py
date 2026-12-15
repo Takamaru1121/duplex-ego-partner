@@ -1,29 +1,24 @@
-import asyncio, base64, io, json, os, re, shutil, subprocess, time, wave
+import asyncio, base64, json, os, re, shutil, subprocess, time
 import httpx, numpy as np
 from fastapi import FastAPI, WebSocket
 from fastapi.responses import HTMLResponse
-
-def is_human_speech(pcm_16k: np.ndarray, threshold: float = 0.015) -> bool:
-    if len(pcm_16k) == 0:
-        return False
-    return float(np.sqrt(np.mean(pcm_16k ** 2))) > threshold
 
 app = FastAPI()
 
 def get_win_ip():
     try:
         out = subprocess.check_output("ip route show | grep -i default | awk '{print $3}'", shell=True).decode().strip()
-        return out or "127.0.0.1"
+        return out or "host.docker.internal"
     except Exception:
-        return "127.0.0.1"
+        return "host.docker.internal"
 
-WIN_IP = get_win_ip()
-OLLAMA_CHAT_URL = f"http://{WIN_IP}:11434/api/chat"
-STT_URL = f"http://{WIN_IP}:8080/inference"
-TTS_URL = f"http://{WIN_IP}:50022"
-SPINAL_MODEL = "qwen3:1.7b"
-BRAIN_MODEL = "qwen3:8b"
-MEMORY_FILE = "partner_memory.json"
+DEFAULT_HOST = os.getenv("OLLAMA_HOST", get_win_ip()).strip()
+OLLAMA_CHAT_URL = f"http://{DEFAULT_HOST}:11434/api/chat"
+STT_URL = os.getenv("STT_URL", f"http://{DEFAULT_HOST}:8080/inference").strip()
+TTS_URL = os.getenv("VOICEVOX_URL", f"http://{DEFAULT_HOST}:50021").rstrip("/")
+BRAIN_MODEL = os.getenv("LOCAL_MODEL", "qwen3:8b").strip()
+MEMORY_FILE = os.getenv("MEMORY_FILE", "partner_memory.json").strip()
+SHARED_MEMORY_FILE = os.getenv("SHARED_MEMORY_FILE", "../hybrid-voice-partner/partner_memory.json").strip()
 
 CHARACTERS = {
     "気まぐれな天才研究者（高飛車＆ユーモア系）": (6, "あなたは圧倒的な知性と実績を持つ、気まぐれでマイペースな「天才研究者」です。一人称は「私」、ユーザーのことは「あんた」と呼び、気品と傲慢さが混ざったタメ口（「〜かしら」「〜わよ」「ふふん」）で愛のある皮肉や大げさな比喩を交えて話します。"),
@@ -33,8 +28,8 @@ CHARACTERS = {
 }
 
 def load_memories():
-    if not os.path.exists(MEMORY_FILE) and os.path.exists("/home/Takamaru1121/hybrid-voice-partner/partner_memory.json"):
-        shutil.copyfile("/home/Takamaru1121/hybrid-voice-partner/partner_memory.json", MEMORY_FILE)
+    if not os.path.exists(MEMORY_FILE) and SHARED_MEMORY_FILE and os.path.exists(SHARED_MEMORY_FILE):
+        shutil.copyfile(SHARED_MEMORY_FILE, MEMORY_FILE)
     if os.path.exists(MEMORY_FILE):
         try:
             with open(MEMORY_FILE, "r", encoding="utf-8") as f:
@@ -80,12 +75,21 @@ class EgoEngine:
         mem_txt = "\n".join(f"- {m}" for m in memories)
         return f"{base_persona}\n現在の自我状態: 機嫌={self.mood:.2f}, 好奇心={self.curiosity:.2f}, 疲労={self.fatigue:.2f}（今は「{tone}」状態）。\n対話方針: {mode_inst}\n【ユーザーの長期記憶】\n{mem_txt}\n※日本語で1〜2文の短い話し言葉で応答してください。"
 
-def pcm_to_wav(pcm_float32: np.ndarray, sr: int = 16000) -> bytes:
-    buf = io.BytesIO()
-    with wave.open(buf, "wb") as wf:
-        wf.setnchannels(1); wf.setsampwidth(2); wf.setframerate(sr)
-        wf.writeframes((np.clip(pcm_float32, -1.0, 1.0) * 32767).astype(np.int16).tobytes())
-    return buf.getvalue()
+_local_whisper = None
+
+def _transcribe_local_sync(wav_bytes: bytes) -> str:
+    global _local_whisper
+    import io
+    from faster_whisper import WhisperModel
+    if _local_whisper is None:
+        _local_whisper = WhisperModel("small", device="cpu", compute_type="int8")
+    segments, _ = _local_whisper.transcribe(
+        io.BytesIO(wav_bytes),
+        language="ja",
+        beam_size=2,
+        condition_on_previous_text=False
+    )
+    return "".join(seg.text for seg in segments).strip()
 
 async def transcribe_webm(client: httpx.AsyncClient, webm_bytes: bytes) -> str:
     try:
@@ -96,20 +100,19 @@ async def transcribe_webm(client: httpx.AsyncClient, webm_bytes: bytes) -> str:
         wav_bytes, _ = await proc.communicate(input=webm_bytes)
         if not wav_bytes:
             return ""
-        r = await client.post(STT_URL, files={"file": ("utt.wav", wav_bytes, "audio/wav")}, data={"language": "ja"}, timeout=10.0)
-        return r.json().get("text", "").strip()
-    except Exception:
+        # 1. ホストSTT APIが指定されていれば優先接続（高速・DRAM節約）
+        if STT_URL:
+            try:
+                r = await client.post(STT_URL, files={"file": ("utt.wav", wav_bytes, "audio/wav")}, data={"language": "ja"}, timeout=2.0)
+                if r.status_code == 200:
+                    return r.json().get("text", "").strip()
+            except Exception:
+                pass
+        # 2. ホストSTT未起動時はコンテナ内 faster-whisper へ自動フォールバック
+        return await asyncio.to_thread(_transcribe_local_sync, wav_bytes)
+    except Exception as e:
+        print(f"⚠️ STTエラー: {e}")
         return ""
-
-async def judge_interruption(client: httpx.AsyncClient, partial_text: str) -> str:
-    if len(partial_text) <= 2 or partial_text in ("うん", "はい", "へえ", "なるほど", "ああ", "そう"):
-        return "IGNORE"
-    prompt = f"AIが話している最中にユーザーが「{partial_text}」と言いました。話を遮って割り込む意図や質問なら INTERRUPT、単なる相槌なら IGNORE と1単語だけで答えてください。"
-    try:
-        r = await client.post(OLLAMA_CHAT_URL, json={"model": SPINAL_MODEL, "messages": [{"role": "user", "content": prompt}], "stream": False, "think": False, "options": {"num_predict": 6, "temperature": 0.1}}, timeout=3.0)
-        return "INTERRUPT" if "INTERRUPT" in r.json().get("message", {}).get("content", "").upper() else "IGNORE"
-    except Exception:
-        return "INTERRUPT"
 
 async def update_memory_bg(client: httpx.AsyncClient, memories: list, user_text: str, ai_reply: str):
     prompt = f"既存の長期記憶:\n{json.dumps(memories, ensure_ascii=False)}\n直近の会話:\nUser: {user_text}\nAI: {ai_reply}\n既存の重要なプロフィール情報は【絶対に削除せず保持】した上で、長期的に覚えるべき新事実があれば追加した最新のJSON文字列リストのみを返してください。"
@@ -229,8 +232,10 @@ async def websocket_endpoint(ws: WebSocket):
                 history.append({"role": "assistant", "content": clean_rep})
                 await send_json({"type": "chat", "role": "assistant", "text": clean_rep})
                 if not is_spontaneous and not cancel_event.is_set():
-                    await update_memory_bg(client, memories, user_text, clean_rep)
-                    await send_json({"type": "memory", "memories": memories})
+                    async def _mem_sync():
+                        await update_memory_bg(client, memories, user_text, clean_rep)
+                        await send_json({"type": "memory", "memories": memories})
+                    asyncio.create_task(_mem_sync())
             elif tts_queue.empty():
                 is_ai_speaking = False
                 await send_json({"type": "status", "state": "👂 発話待ち...", "ego": ego.to_dict()})
@@ -289,3 +294,5 @@ async def websocket_endpoint(ws: WebSocket):
         finally:
             worker_task.cancel()
             idle_task.cancel()
+            if brain_task and not brain_task.done():
+                brain_task.cancel()
