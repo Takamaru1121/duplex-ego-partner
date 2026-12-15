@@ -30,7 +30,7 @@ flowchart LR
 * **CPU / GPU**: AMD Ryzen 7 9800X3D / AMD Radeon RX 9070 XT（VRAM 16GB）
 * **音声前処理**: AMD Noise Suppression（ハードウェアAIノイキャン）＋ Browser `MediaRecorder`
 * **バックエンド**: Python 3.11 / FastAPI / WebSocket / `httpx`（非同期並列処理） / `ffmpeg`
-* **AIエンジン**: Ollama（`qwen3:14b`） / Faster-Whisper（`medium`） / VOICEVOX Engine
+* **AIエンジン**: Ollama（`qwen3:14b`） / `Faster-Whisper`（ホストAPI優先 / コンテナ内 `small` フォールバック） / `VOICEVOX Engine`（Dockerコンテナ分離）
 
 ## 🛠 インフラ・運用面で工夫した点（技術的課題と解決策）
 
