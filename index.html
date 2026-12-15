@@ -113,14 +113,26 @@ document.getElementById("charSelect").onchange = sendCfg;
 document.getElementById("modeSelect").onchange = sendCfg;
 document.getElementById("btnMute").onclick = () => { stopAudio(); if (ws && ws.readyState === 1) ws.send(JSON.stringify({type:"stop_now"})); };
 
+let headerChunk = null;
 function startRec() {
   if (!stream || !stream.active) return;
   chunks = [];
+  headerChunk = null;
   mediaRecorder = new MediaRecorder(stream);
-  mediaRecorder.ondataavailable = e => { if (e.data.size > 0) chunks.push(e.data); };
+  mediaRecorder.ondataavailable = e => {
+    if (e.data.size > 0) {
+      if (!headerChunk) {
+        headerChunk = e.data;
+      } else {
+        chunks.push(e.data);
+        // 発話待機中は直近3チャンク(約750ms)のプリロールのみ保持し、頭切れを完全に防止
+        if (!isRec && chunks.length > 3) chunks.shift();
+      }
+    }
+  };
   mediaRecorder.onstop = async () => {
-    if (isRec && chunks.length > 0 && ws && ws.readyState === 1) {
-      const buf = await new Blob(chunks, {type: mediaRecorder.mimeType}).arrayBuffer();
+    if (isRec && headerChunk && chunks.length > 0 && ws && ws.readyState === 1) {
+      const buf = await new Blob([headerChunk, ...chunks], {type: mediaRecorder.mimeType}).arrayBuffer();
       ws.send(JSON.stringify({type:"utterance_meta", interrupted:wasInt}));
       ws.send(buf);
     }
@@ -143,7 +155,7 @@ document.getElementById("btnStart").onclick = async () => {
     if (m.type === "audio") { audioQueue.push(m.wav); playNext(); }
   };
   const devId = document.getElementById("micSelect").value;
-  stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: devId ? {exact: devId} : undefined, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: devId ? {exact: devId} : undefined, echoCancellation: true, noiseSuppression: false, autoGainControl: true } });
   audioCtx = new AudioContext();
   const src = audioCtx.createMediaStreamSource(stream);
   analyser = audioCtx.createAnalyser(); analyser.fftSize = 1024; src.connect(analyser);
@@ -154,7 +166,7 @@ document.getElementById("btnStart").onclick = async () => {
     analyser.getFloatTimeDomainData(arr);
     let s = 0; for (let i = 0; i < arr.length; i++) s += arr[i]*arr[i];
     const rms = Math.sqrt(s / arr.length), now = Date.now();
-    if (rms > 0.015) {
+    if (rms > 0.012) {
       silStart = 0;
       if (!isRec) {
         isRec = true; spkStart = now; statusEl.value = "🟢 聞き取り中...";
@@ -162,8 +174,12 @@ document.getElementById("btnStart").onclick = async () => {
       }
     } else if (isRec) {
       if (!silStart) silStart = now;
-      if (now - silStart > 1100) { if (now - spkStart < 450) isRec = false; if (mediaRecorder && mediaRecorder.state === "recording") mediaRecorder.stop(); silStart = 0; }
-    } else if (chunks.length > 8 && mediaRecorder && mediaRecorder.state === "recording") { mediaRecorder.stop(); }
+      if (now - silStart > 1300) {
+        if (now - spkStart < 400) isRec = false;
+        if (mediaRecorder && mediaRecorder.state === "recording") mediaRecorder.stop();
+        silStart = 0;
+      }
+    }
   }, 80);
   document.getElementById("btnStart").disabled = true; document.getElementById("btnStop").disabled = false;
 };
