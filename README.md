@@ -20,9 +20,9 @@ flowchart LR
         WS --> Ego["自我エンジン (Mood / Curiosity / Fatigue)"]
         WS --> Mem[("共有記憶 JSON (v1/v2共通)")]
     end
-    FF --> STT["Faster-Whisper medium (Windowsホスト API)"]
-    WS --> Brain["Ollama Qwen3-8B (文単位ストリーミング)"]
-    Brain --> TTS["VOICEVOX Engine (Windowsホスト API)"]
+    FF --> STT["Faster-Whisper (ホストAPI優先 / コンテナ内smallフォールバック)"]
+    WS --> Brain["Ollama Qwen3-14B (文単位ストリーミング)"]
+    Brain --> TTS["VOICEVOX Engine (Dockerコンテナ分離)"]
     TTS --> UI
 ```
 
@@ -30,7 +30,7 @@ flowchart LR
 * **CPU / GPU**: AMD Ryzen 7 9800X3D / AMD Radeon RX 9070 XT（VRAM 16GB）
 * **音声前処理**: AMD Noise Suppression（ハードウェアAIノイキャン）＋ Browser `MediaRecorder`
 * **バックエンド**: Python 3.11 / FastAPI / WebSocket / `httpx`（非同期並列処理） / `ffmpeg`
-* **AIエンジン**: Ollama（`qwen3:8b`） / Faster-Whisper（`medium`） / VOICEVOX Engine
+* **AIエンジン**: Ollama（`qwen3:14b`） / Faster-Whisper（`medium`） / VOICEVOX Engine
 
 ## 🛠 インフラ・運用面で工夫した点（技術的課題と解決策）
 
@@ -49,7 +49,7 @@ flowchart LR
 
 単一GPU環境（AMD Radeon RX 9070 XT / VRAM 16GB）での全二重パイプライン検証を通じて、以下のリソース競合（ボトルネック）が明らかになりました。
 
-1. **VRAM容量と推論レイテンシのトレードオフ**：全二重対話では初回発話遅延（TTFA）を抑えるため `qwen3:8b`（5.6GB）を採用しましたが、半二重版（v1）で採用した `qwen3:14b`（9.3GB）と比較すると語彙力や文脈の深さで劣る結果となりました。
+1. **VRAM容量と推論レイテンシのトレードオフ**：全二重対話では初回発話遅延（TTFA）を抑えるため `qwen3:14b`（5.6GB）を採用しましたが、半二重版（v1）で採用した `qwen3:14b`（9.3GB）と比較すると語彙力や文脈の深さで劣る結果となりました。
 2. **リアルタイム音声分割の精度限界**：常時ストリーミング録音と無音タイマーによる強制チャンク分割では、発話の自然な区切りや音圧変動によって音声認識（STT）の安定性が半二重版より低下する課題が確認されました。
 
 ### 次期アーキテクチャ構想（異種マルチGPUによる役割分離）
@@ -72,3 +72,8 @@ flowchart LR
 docker compose up -d --build
 ```
 起動後、ブラウザで `http://localhost:8000` にアクセスしてください。
+
+### ✅ 環境再現性・可搬性の検証実績
+- ベースイメージ・全依存パッケージのバージョン完全固定
+- コンテナ統合（VOICEVOX）＋ローカルSTT自動フォールバック
+- クリーンビルド（`--no-cache`）からの起動とHTTP 200応答を検証済み
