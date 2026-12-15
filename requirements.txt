@@ -1,5 +1,5 @@
-fastapi
-uvicorn[standard]
-websockets
-httpx
-numpy
+fastapi==0.168.1
+httpx==0.29.0
+numpy==2.4.6
+uvicorn==0.57.0
+websockets==17.4
