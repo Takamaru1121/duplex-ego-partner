@@ -73,7 +73,7 @@ docker compose up -d --build
 ```
 起動後、ブラウザで `http://localhost:8000` にアクセスしてください。
 
-### ✅ 環境再現性・可搬性の検証実績
+### ✅ 環境再現性・可搬性（Portability & Reproducibility）の検証実績
 - ベースイメージ・全依存パッケージのバージョン完全固定
 - コンテナ統合（VOICEVOX）＋ローカルSTT自動フォールバック
 - クリーンビルド（`--no-cache`）からの起動とHTTP 200応答を検証済み
