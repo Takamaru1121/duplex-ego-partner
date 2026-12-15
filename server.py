@@ -93,11 +93,14 @@ def _transcribe_local_sync(wav_bytes: bytes) -> str:
     import io
     from faster_whisper import WhisperModel
     if _local_whisper is None:
-        _local_whisper = WhisperModel("base", device="cpu", compute_type="int8")
+        _local_whisper = WhisperModel("small", device="cpu", compute_type="int8")
     segments, _ = _local_whisper.transcribe(
         io.BytesIO(wav_bytes),
         language="ja",
-        beam_size=2,
+        beam_size=3,
+        vad_filter=True,
+        vad_parameters=dict(min_silence_duration_ms=300),
+        initial_prompt="こんにちは。AIパートナーとの自然な日本語の会話です。プログラミングやインフラの話題も含みます。",
         condition_on_previous_text=False
     )
     return "".join(seg.text for seg in segments).strip()
