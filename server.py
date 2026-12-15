@@ -27,13 +27,24 @@ CHARACTERS = {
     "ずんだもん（元気な応援役）": (3, "あなたは「ずんだもん」です。語尾に必ず「〜なのだ」「〜のだ」をつけて、元気いっぱいでフレンドリーな相棒として話します。")
 }
 
+def normalize_memories(raw_list):
+    out = []
+    for item in raw_list:
+        if isinstance(item, str):
+            out.append(item)
+        elif isinstance(item, dict):
+            out.append(" / ".join(str(v) for v in item.values()))
+        else:
+            out.append(str(item))
+    return out[:20]
+
 def load_memories():
     if not os.path.exists(MEMORY_FILE) and SHARED_MEMORY_FILE and os.path.exists(SHARED_MEMORY_FILE):
         shutil.copyfile(SHARED_MEMORY_FILE, MEMORY_FILE)
     if os.path.exists(MEMORY_FILE):
         try:
             with open(MEMORY_FILE, "r", encoding="utf-8") as f:
-                return json.load(f)
+                return normalize_memories(json.load(f))
         except Exception:
             pass
     return ["まだユーザーの情報はほとんど知らない。"]
@@ -123,7 +134,7 @@ async def update_memory_bg(client: httpx.AsyncClient, memories: list, user_text:
         if m:
             new_mems = json.loads(m.group(0))
             if isinstance(new_mems, list) and len(new_mems) > 0:
-                memories[:] = new_mems[:20]
+                memories[:] = normalize_memories(new_mems)
                 save_memories(memories)
     except Exception:
         pass
