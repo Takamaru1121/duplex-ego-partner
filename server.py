@@ -16,7 +16,7 @@ DEFAULT_HOST = os.getenv("OLLAMA_HOST", get_win_ip()).strip()
 OLLAMA_CHAT_URL = f"http://{DEFAULT_HOST}:11434/api/chat"
 STT_URL = os.getenv("STT_URL", f"http://{DEFAULT_HOST}:8080/inference").strip()
 TTS_URL = os.getenv("VOICEVOX_URL", f"http://{DEFAULT_HOST}:50021").rstrip("/")
-BRAIN_MODEL = os.getenv("LOCAL_MODEL", "qwen3:8b").strip()
+BRAIN_MODEL = os.getenv("LOCAL_MODEL", "qwen3:14b").strip()
 MEMORY_FILE = os.getenv("MEMORY_FILE", "partner_memory.json").strip()
 SHARED_MEMORY_FILE = os.getenv("SHARED_MEMORY_FILE", "../hybrid-voice-partner/partner_memory.json").strip()
 

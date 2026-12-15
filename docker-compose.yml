@@ -24,7 +24,7 @@ services:
       - OLLAMA_HOST=${OLLAMA_HOST:-host.docker.internal}
       - STT_URL=${STT_URL:-http://docker.internal}
       - VOICEVOX_URL=${VOICEVOX_URL:-http://voicevox:50021}
-      - LOCAL_MODEL=${LOCAL_MODEL:-qwen3:8b}
+      - LOCAL_MODEL=${LOCAL_MODEL:-qwen3:14b}
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
