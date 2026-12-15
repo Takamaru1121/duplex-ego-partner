@@ -82,7 +82,7 @@ def _transcribe_local_sync(wav_bytes: bytes) -> str:
     import io
     from faster_whisper import WhisperModel
     if _local_whisper is None:
-        _local_whisper = WhisperModel("small", device="cpu", compute_type="int8")
+        _local_whisper = WhisperModel("base", device="cpu", compute_type="int8")
     segments, _ = _local_whisper.transcribe(
         io.BytesIO(wav_bytes),
         language="ja",
@@ -260,6 +260,7 @@ async def websocket_endpoint(ws: WebSocket):
                 if "bytes" in raw_msg and raw_msg["bytes"]:
                     await send_json({"type": "status", "state": "📝 音声認識中...", "ego": ego.to_dict()})
                     text = await transcribe_webm(client, raw_msg["bytes"])
+                    print(f"🎤 認識テキスト: {text}")
                     if text:
                         ego.on_user_speak(interrupted=pending_interrupted)
                         pending_interrupted = False

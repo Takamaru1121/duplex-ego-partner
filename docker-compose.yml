@@ -29,4 +29,8 @@ services:
       - "host.docker.internal:host-gateway"
     volumes:
       - ${MEMORY_PATH:-./partner_memory.json}:/app/partner_memory.json
+      - hf_cache:/root/.cache/huggingface
     restart: "no"
+
+volumes:
+  hf_cache:
