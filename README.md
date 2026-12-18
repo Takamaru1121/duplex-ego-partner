@@ -84,3 +84,9 @@ docker compose up -d --build
 - ベースイメージ・全依存パッケージのバージョン完全固定
 - コンテナ統合（VOICEVOX）＋ローカルSTT自動フォールバック
 - クリーンビルド（`--no-cache`）からの起動とHTTP 200応答を検証済み
+
+---
+
+## 🔒 セキュリティ強化・コンテナ堅牢化（Hardening）
+
+自作の汎用エージェント・ハーネス（[asymmetric-agent-harness](https://github.com)）による自動セキュリティ監査（`agent -t review`）を実施し、本番運用を見据えたコンテナの最小権限化（非特権ユーザー実行・キャッシュ削除）を適用しました。
